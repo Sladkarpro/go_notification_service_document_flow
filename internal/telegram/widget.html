@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font: 14px/1.4 system-ui, sans-serif; color: var(--tg-theme-text-color, currentColor); }
+  .card {
+    padding: 12px 14px;
+    border-left: 3px solid var(--tg-theme-accent-text-color, #4380c4);
+    background: var(--tg-theme-secondary-bg-color, transparent);
+  }
+  .summary {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    width: 100%; min-height: 32px; padding: 0; border: 0; border-radius: 0;
+    background: transparent; color: inherit; text-align: left;
+  }
+  .title { font-size: 15px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .expanded .title { white-space: normal; overflow-wrap: anywhere; }
+  .arrow { font-size: 18px; color: var(--tg-theme-link-color, #4380c4); }
+  .actions { margin-top: 8px; display: none; }
+  .expanded .actions { display: block; }
+  .notice { margin: 5px 0 0; color: var(--tg-theme-hint-color, currentColor); }
+</style>
+<article id="card" class="card" aria-label="{{kind}}">
+  <button id="summary" class="summary" type="button" aria-expanded="false" aria-controls="actions">
+    <span class="title">{{title}}</span><span class="arrow" id="arrow" aria-hidden="true">⌄</span>
+  </button>
+  <div id="actions" class="actions">
+    <button id="mark" type="button">Прочитано</button>
+    <p id="notice" class="notice" role="status"></p>
+  </div>
+</article>
+<script>
+  const card = document.querySelector('#card');
+  const summary = document.querySelector('#summary');
+  const mark = document.querySelector('#mark');
+  const notice = document.querySelector('#notice');
+  const bridge = window.TelegramWidget;
+  let read = false;
+  let busy = false;
+
+  function render() {
+    mark.disabled = read || busy;
+    mark.textContent = read ? 'Уведомление прочитано' : 'Отметить уведомление прочитанным';
+  }
+
+  function syncState() {
+    if (bridge?.chatData && JSON.parse(bridge.chatData).read) read = true;
+    render();
+  }
+
+  async function request(action) {
+    if (!bridge || busy || read) return;
+    busy = true;
+    notice.textContent = '';
+    render();
+    try {
+      const { result } = await bridge.request(action);
+      const state = JSON.parse(result);
+      if (state.error) notice.textContent = state.error;
+      if (state.read) read = true;
+    } catch {
+      notice.textContent = 'Не удалось обновить уведомление. Повторите попытку.';
+    } finally {
+      busy = false;
+      render();
+    }
+  }
+
+  summary.addEventListener('click', () => {
+    const expanded = card.classList.toggle('expanded');
+    summary.setAttribute('aria-expanded', String(expanded));
+    document.querySelector('#arrow').textContent = expanded ? '⌃' : '⌄';
+    if (expanded) void request('status');
+  });
+  mark.addEventListener('click', () => void request('read'));
+  bridge?.onEvent('chatDataChanged', syncState);
+  syncState();
+  bridge?.ready();
+</script>
+</html>

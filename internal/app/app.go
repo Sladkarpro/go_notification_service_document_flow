@@ -17,6 +17,7 @@ import (
 	"notification_service_document_flow/internal/middleware"
 	"notification_service_document_flow/internal/repository"
 	"notification_service_document_flow/internal/service"
+	"notification_service_document_flow/internal/telegram"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -26,6 +27,7 @@ type App struct {
 	router               *chi.Mux
 	cfg                  *config.Config
 	notificationConsumer *notifications.Consumer
+	telegramBot          *telegram.Bot
 }
 
 func NewApp(cfg *config.Config, db *pgxpool.Pool) (*App, error) {
@@ -38,18 +40,23 @@ func NewApp(cfg *config.Config, db *pgxpool.Pool) (*App, error) {
 
 	pinger := service.NewPinger(cfg.MercureURL, cfg.MercureJWTSecret)
 	pusher := service.NewPusher(notificationRepo, cfg.VAPIDPublicKey, cfg.VAPIDPrivateKey, cfg.VAPIDSubject)
+	bot, err := telegram.New(db, cfg.TelegramBotToken, cfg.TelegramBotUsername, cfg.TelegramPortalURL, cfg.TelegramProxyURL, cfg.TelegramKanbanURL, cfg.TelegramKanbanSecret, pinger.Ping)
+	if err != nil {
+		return nil, err
+	}
 
 	notificationHandler := handler.NewNotificationHandler(notificationRepo, cfg.VAPIDPublicKey)
 
 	notificationSvc := service.NewNotificationService(notificationRepo, cfg.Clock, pinger, pusher)
 	notifConsumer := notifications.NewConsumer(cfg, notificationSvc)
 
-	r := setupRouter(notificationHandler, authMw)
+	r := setupRouter(notificationHandler, authMw, bot)
 
 	return &App{
 		router:               r,
 		cfg:                  cfg,
 		notificationConsumer: notifConsumer,
+		telegramBot:          bot,
 	}, nil
 }
 
@@ -57,6 +64,10 @@ func (a *App) Run() error {
 	addr := fmt.Sprintf(":%s", a.cfg.Port)
 	appCtx, stopBackground := context.WithCancel(context.Background())
 	var backgroundWG sync.WaitGroup
+	if a.telegramBot != nil {
+		backgroundWG.Go(func() { a.telegramBot.Poll(appCtx) })
+		backgroundWG.Go(func() { a.telegramBot.Deliver(appCtx) })
+	}
 
 	// Consumer уведомлений: одна очередь на все модули-источники (*.notification.#)
 	if a.notificationConsumer != nil {

@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgtype"
 
@@ -73,6 +74,11 @@ func (s *NotificationService) CreateFromEvent(ctx context.Context, routingKey st
 
 	link := normalizeLink(evt.Link)
 	createdAt := s.clock.Now()
+	telegramOnly := notifType == "KANBAN_TASK_SELF_ASSIGNED"
+	var readAt *time.Time
+	if telegramOnly {
+		readAt = &createdAt
+	}
 
 	var firstErr error
 	fresh := make([]int64, 0, len(recipients))
@@ -85,6 +91,7 @@ func (s *NotificationService) CreateFromEvent(ctx context.Context, routingKey st
 			Message:   evt.Message,
 			Link:      link,
 			CreatedAt: createdAt,
+			ReadAt:    readAt,
 			UserID:    recipientID,
 			Extra:     extra,
 		})
@@ -97,16 +104,18 @@ func (s *NotificationService) CreateFromEvent(ctx context.Context, routingKey st
 			continue
 		}
 		if created == nil {
-			// Повтор того же события — строка уже есть, это норма, а не ошибка.
-			slog.Debug("дубль события пропущен",
+			// Повтор события или Telegram не подключён для личного назначения.
+			slog.Debug("уведомление не добавлено",
 				"event_id", evt.EventID, "type", notifType, "user_id", recipientID)
 			continue
 		}
 
 		slog.Info("уведомление создано",
 			"event_id", evt.EventID, "type", notifType, "user_id", recipientID, "title", evt.Title)
-		fresh = append(fresh, recipientID)
-		s.pusher.Push(created)
+		if !telegramOnly {
+			fresh = append(fresh, recipientID)
+			s.pusher.Push(created)
+		}
 	}
 
 	// Пингуем и при частичной ошибке: эти строки уже в базе. Повтор события их

@@ -31,6 +31,13 @@ type Config struct {
 	VAPIDPrivateKey string
 	VAPIDSubject    string
 
+	TelegramBotToken     string
+	TelegramBotUsername  string
+	TelegramPortalURL    string
+	TelegramProxyURL     string
+	TelegramKanbanURL    string
+	TelegramKanbanSecret string
+
 	// DB configuration
 	DBHost     string
 	DBPort     int
@@ -59,9 +66,15 @@ func Load() *Config {
 		MercureURL:       getEnv("MERCURE_URL", "http://mercure/.well-known/mercure"),
 		MercureJWTSecret: getEnv("MERCURE_JWT_SECRET", ""),
 
-		VAPIDPublicKey:  getEnv("VAPID_PUBLIC_KEY", ""),
-		VAPIDPrivateKey: getEnv("VAPID_PRIVATE_KEY", ""),
-		VAPIDSubject:    getEnv("VAPID_SUBJECT", "mailto:notifications@localhost"),
+		VAPIDPublicKey:       getEnv("VAPID_PUBLIC_KEY", ""),
+		VAPIDPrivateKey:      getEnv("VAPID_PRIVATE_KEY", ""),
+		VAPIDSubject:         getEnv("VAPID_SUBJECT", "mailto:notifications@localhost"),
+		TelegramBotToken:     getEnv("TELEGRAM_BOT_TOKEN", ""),
+		TelegramBotUsername:  getEnv("TELEGRAM_BOT_USERNAME", ""),
+		TelegramPortalURL:    getEnv("TELEGRAM_PORTAL_URL", ""),
+		TelegramProxyURL:     getEnv("TELEGRAM_PROXY_URL", ""),
+		TelegramKanbanURL:    getEnv("TELEGRAM_KANBAN_URL", ""),
+		TelegramKanbanSecret: getEnv("TELEGRAM_KANBAN_SECRET", ""),
 
 		DBHost:     getEnv("DB_HOST", "localhost"),
 		DBPort:     getEnvAsInt("DB_PORT", 5432),
