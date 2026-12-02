@@ -130,7 +130,10 @@ func (c *Consumer) consume(ctx context.Context) error {
 			if !ok {
 				return errors.New("deliveries closed")
 			}
-			c.handleDelivery(ctx, delivery)
+			if ctx.Err() != nil {
+				return nil
+			}
+			settleDelivery(ctx, delivery, c.safeProcess(ctx, delivery))
 		}
 	}
 }
@@ -154,15 +157,11 @@ const (
 	temporaryInterval = 15 * time.Second
 )
 
-func (c *Consumer) handleDelivery(ctx context.Context, delivery amqp.Delivery) {
-	err := c.safeProcess(ctx, delivery)
-
+func settleDelivery(ctx context.Context, delivery amqp.Delivery, err error) {
 	if err != nil {
-		// Requeue не делаем ни при какой ошибке. Постоянные (битый JSON,
-		// нарушение контракта, constraint) повтором не лечатся, а временные
-		// уже пережили минуту попыток. Именно бесконечный requeue когда-то
-		// и уронил сервис. Nack(requeue=false) отправит сообщение в
-		// events.dlx — политика dlx-go на очередь настроена.
+		if ctx.Err() != nil && !isPermanent(err) {
+			return
+		}
 		if isPermanent(err) {
 			slog.Error("событие необрабатываемо, снято с очереди",
 				"routing_key", delivery.RoutingKey, "error", err, "body", bodyPreview(delivery.Body))
